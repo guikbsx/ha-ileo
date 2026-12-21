@@ -62,14 +62,16 @@
     "step": {
       "init": {
         "title": "Water price",
-        "description": "Optional: price of water, used to follow its cost. An entity takes precedence over the fixed price.\n\nThe price does not create a sensor but a statistic, **{cost_statistic}**. To see the cost in the Energy dashboard, edit its water source and choose \"Use an entity tracking the total costs\", then this statistic. Home Assistant does not accept a price typed in the dashboard itself for this source.",
+        "description": "Optional: price of water, used to follow its cost. An entity takes precedence over the fixed price.\n\nThe price does not create a sensor but a statistic, **{cost_statistic}**, to be shown in the Energy dashboard. If this screen has no box to add it, edit the water source of the dashboard and choose \"Use an entity tracking the total costs\", then this statistic. Home Assistant does not accept a price typed in the dashboard itself for this source.",
         "data": {
           "price": "Fixed price (€/m³)",
-          "price_entity": "Price entity (€/m³)"
+          "price_entity": "Price entity (€/m³)",
+          "link_cost": "Show the cost in the Energy dashboard"
         },
         "data_description": {
           "price": "Price of one cubic metre of water, all taxes included.",
-          "price_entity": "Entity whose state is the price in €/m³. It takes precedence over the fixed price."
+          "price_entity": "Entity whose state is the price in €/m³. It takes precedence over the fixed price.",
+          "link_cost": "Adds the cost statistic to the Iléo water source. The rest of the dashboard is left unchanged."
         }
       }
     }

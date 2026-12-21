@@ -1,6 +1,7 @@
 {
   "domain": "ileo",
   "name": "Iléo (MEL)",
+  "after_dependencies": ["energy"],
   "codeowners": ["@guikbsx"],
   "config_flow": true,
   "dependencies": ["recorder"],

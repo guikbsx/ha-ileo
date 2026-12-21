@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from homeassistant.components.energy import data as energy_data, validate
@@ -17,7 +18,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.ileo.const import CONF_PRICE
+from custom_components.ileo.const import CONF_LINK_COST, CONF_PRICE
 from custom_components.ileo.statistics import statistic_ids
 
 from .conftest import CONTRACT
@@ -110,3 +111,119 @@ def test_dashboard_refuses_its_own_price_for_external_statistics() -> None:
 
     accepted = energy_data.WATER_SOURCE_SCHEMA({**source, "stat_cost": COST_ID})
     assert accepted["stat_cost"] == COST_ID
+
+
+# --- Box of the options form ----------------------------------------------------
+
+GRID = {"type": "grid", "stat_energy_from": "sensor.grid", "number_energy_price": 0.2}
+OTHER_WATER = {"type": "water", "stat_energy_from": "sensor.garden", "stat_cost": None}
+WATER = {"type": "water", "stat_energy_from": CONSUMPTION_ID, "name": "House"}
+
+
+async def _dashboard(hass: HomeAssistant, *sources: dict) -> energy_data.EnergyManager:
+    assert await async_setup_component(hass, "energy", {})
+    manager = await energy_data.async_get_manager(hass)
+    await manager.async_update({"energy_sources": list(sources)})
+    return manager
+
+
+async def _options_form(hass: HomeAssistant, entry: MockConfigEntry) -> dict:
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return await hass.config_entries.options.async_init(entry.entry_id)
+
+
+def _has_box(form: dict) -> bool:
+    return CONF_LINK_COST in form["data_schema"].schema
+
+
+@pytest.mark.usefixtures("paris", "mock_client")
+async def test_box_links_the_cost_and_nothing_else(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    manager = await _dashboard(hass, GRID, OTHER_WATER, WATER)
+    form = await _options_form(hass, mock_entry)
+    assert _has_box(form)
+
+    # The box is ticked by default.
+    await hass.config_entries.options.async_configure(
+        form["flow_id"], {CONF_PRICE: 4.0}
+    )
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+
+    # Only the price is stored, and only the source of the contract is changed.
+    assert mock_entry.options == {CONF_PRICE: 4.0}
+    assert manager.data["energy_sources"] == [
+        GRID,
+        OTHER_WATER,
+        {**WATER, "stat_cost": COST_ID},
+    ]
+    assert (await _daily_changes(hass, COST_ID))["2026-11-02"] == pytest.approx(0.98)
+
+    # Linked: the box is not offered any more.
+    form = await hass.config_entries.options.async_init(mock_entry.entry_id)
+    assert not _has_box(form)
+
+
+@pytest.mark.parametrize(
+    "answer", [{CONF_PRICE: 4.0, CONF_LINK_COST: False}, {CONF_LINK_COST: True}]
+)
+@pytest.mark.usefixtures("mock_client")
+async def test_box_unticked_or_without_price_changes_nothing(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, answer: dict
+) -> None:
+    manager = await _dashboard(hass, WATER)
+    form = await _options_form(hass, mock_entry)
+    await hass.config_entries.options.async_configure(form["flow_id"], answer)
+    await hass.async_block_till_done()
+    assert manager.data["energy_sources"] == [WATER]
+    assert CONF_LINK_COST not in mock_entry.options
+
+
+@pytest.mark.parametrize(
+    "sources", [[], [OTHER_WATER], [{**WATER, "stat_cost": "sensor.my_cost"}]]
+)
+@pytest.mark.usefixtures("mock_client")
+async def test_no_box_without_a_source_lacking_a_cost(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, sources: list[dict]
+) -> None:
+    await _dashboard(hass, *sources)
+    assert not _has_box(await _options_form(hass, mock_entry))
+
+
+@pytest.mark.usefixtures("mock_client")
+async def test_cost_chosen_meanwhile_is_kept(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """The dashboard is read again when the form is submitted."""
+    manager = await _dashboard(hass, WATER)
+    form = await _options_form(hass, mock_entry)
+    chosen = {**WATER, "stat_cost": "sensor.my_cost"}
+    await manager.async_update({"energy_sources": [chosen]})
+    await hass.config_entries.options.async_configure(
+        form["flow_id"], {CONF_PRICE: 4.0}
+    )
+    await hass.async_block_till_done()
+    assert manager.data["energy_sources"] == [chosen]
+
+
+@pytest.mark.usefixtures("mock_client")
+async def test_price_saved_even_if_the_dashboard_fails(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, caplog: pytest.LogCaptureFixture
+) -> None:
+    await _dashboard(hass, WATER)
+    form = await _options_form(hass, mock_entry)
+    with patch.object(energy_data.EnergyManager, "async_update", side_effect=TypeError):
+        await hass.config_entries.options.async_configure(
+            form["flow_id"], {CONF_PRICE: 4.0}
+        )
+    await hass.async_block_till_done()
+    assert mock_entry.options == {CONF_PRICE: 4.0}
+    assert "Unable to add the water cost" in caplog.text
+
+    # A dashboard that cannot be read does not prevent from setting a price.
+    with patch.object(energy_data, "async_get_manager", side_effect=AttributeError):
+        form = await hass.config_entries.options.async_init(mock_entry.entry_id)
+    assert not _has_box(form)

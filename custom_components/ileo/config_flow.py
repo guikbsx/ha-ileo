@@ -15,6 +15,7 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -31,8 +32,15 @@ from homeassistant.helpers.selector import (
 import probatio
 
 from .api import IleoClient
-from .const import CONF_CONTRACT, CONF_PRICE, CONF_PRICE_ENTITY, DOMAIN
+from .const import (
+    CONF_CONTRACT,
+    CONF_LINK_COST,
+    CONF_PRICE,
+    CONF_PRICE_ENTITY,
+    DOMAIN,
+)
 from .coordinator import IleoConfigEntry
+from .dashboard import async_can_link_cost, async_link_cost
 from .models import (
     IleoAuthError,
     IleoConnectionError,
@@ -251,17 +259,28 @@ class IleoOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        contract = self.config_entry.data[CONF_CONTRACT]
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            options = dict(user_input)
+            link_cost = options.pop(CONF_LINK_COST, False)
+            # Without a price there is no cost statistic to link.
+            if link_cost and options:
+                await async_link_cost(self.hass, contract)
+            return self.async_create_entry(data=options)
+
+        _, cost_name = statistic_names(contract, self.hass.config.language)
+        schema = OPTIONS_SCHEMA
+        if await async_can_link_cost(self.hass, contract):
+            schema = schema.extend(
+                {
+                    probatio.Required(CONF_LINK_COST, default=True): BooleanSelector(),
+                }
+            )
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
-                OPTIONS_SCHEMA, self.config_entry.options
+                schema, self.config_entry.options
             ),
             # The price creates no entity: name the statistic to look for.
-            description_placeholders={
-                "cost_statistic": statistic_names(
-                    self.config_entry.data[CONF_CONTRACT], self.hass.config.language
-                )[1]
-            },
+            description_placeholders={"cost_statistic": cost_name},
         )

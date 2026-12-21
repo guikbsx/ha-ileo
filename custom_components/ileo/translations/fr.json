@@ -62,14 +62,16 @@
     "step": {
       "init": {
         "title": "Prix de l'eau",
-        "description": "Facultatif : prix de l'eau, pour en suivre le coût. Une entité est prioritaire sur le prix fixe.\n\nLe prix ne crée pas de capteur mais une statistique, **{cost_statistic}**. Pour voir le coût dans le tableau de bord Énergie, modifiez sa source d'eau et choisissez l'option de l'entité qui suit les coûts totaux, puis cette statistique. Pour cette source, Home Assistant n'accepte pas un prix saisi dans le tableau de bord lui-même.",
+        "description": "Facultatif : prix de l'eau, pour en suivre le coût. Une entité est prioritaire sur le prix fixe.\n\nLe prix ne crée pas de capteur mais une statistique, **{cost_statistic}**, à afficher dans le tableau de bord Énergie. Si cet écran ne propose pas de case pour l'ajouter, modifiez la source d'eau du tableau de bord et choisissez l'option de l'entité qui suit les coûts totaux, puis cette statistique. Pour cette source, Home Assistant n'accepte pas un prix saisi dans le tableau de bord lui-même.",
         "data": {
           "price": "Prix fixe (€/m³)",
-          "price_entity": "Entité de prix (€/m³)"
+          "price_entity": "Entité de prix (€/m³)",
+          "link_cost": "Afficher le coût dans le tableau de bord Énergie"
         },
         "data_description": {
           "price": "Prix d'un mètre cube d'eau, toutes taxes comprises.",
-          "price_entity": "Entité dont l'état est le prix en €/m³. Elle est prioritaire sur le prix fixe."
+          "price_entity": "Entité dont l'état est le prix en €/m³. Elle est prioritaire sur le prix fixe.",
+          "link_cost": "Ajoute la statistique de coût à la source d'eau Iléo. Le reste du tableau de bord n'est pas modifié."
         }
       }
     }

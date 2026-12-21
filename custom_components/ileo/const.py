@@ -20,5 +20,8 @@ CONF_PRICE_ENTITY: Final = "price_entity"
 
 # Iléo data is about two days late: polling more often would be pointless.
 UPDATE_INTERVAL: Final = timedelta(hours=12)
+# Failed updates in a row before an alert in Repairs: a day of outage, so that a
+# short maintenance of the portal goes unnoticed.
+OUTAGE_FAILURES: Final = 3
 # Depth of the export requested from the portal (it offers about 6 months).
 HISTORY_DAYS: Final = 180

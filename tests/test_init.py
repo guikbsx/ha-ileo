@@ -27,8 +27,9 @@ from custom_components.ileo.const import (
     CONF_PRICE,
     CONF_PRICE_ENTITY,
     DOMAIN,
+    OUTAGE_FAILURES,
 )
-from custom_components.ileo.coordinator import contract_issue_id
+from custom_components.ileo.coordinator import contract_issue_id, outage_issue_id
 from custom_components.ileo.diagnostics import async_get_config_entry_diagnostics
 from custom_components.ileo.models import (
     IleoAuthError,
@@ -264,6 +265,59 @@ async def test_diagnostics_when_setup_failed(
 
 
 # --- Repairs --------------------------------------------------------------------
+
+
+async def test_lasting_outage_raises_a_repair_issue_until_it_is_over(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    mock_client: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The cause is logged once, then Repairs says so if the outage lasts."""
+    await _setup(hass, mock_entry)
+    coordinator = mock_entry.runtime_data
+    issues = ir.async_get(hass)
+    issue_id = outage_issue_id(CONTRACT)
+    cause = "Iléo server error (HTTP 500)"
+
+    mock_client.async_get_readings.side_effect = IleoConnectionError(cause)
+    for _ in range(OUTAGE_FAILURES - 1):
+        await coordinator.async_refresh()
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
+
+    await coordinator.async_refresh()
+    issue = issues.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_placeholders == {"contract": CONTRACT, "error": cause}
+    warnings = [
+        record
+        for record in caplog.records
+        if record.levelname == "WARNING" and cause in record.getMessage()
+    ]
+    assert len(warnings) == 1
+
+    mock_client.async_get_readings.side_effect = None
+    await coordinator.async_refresh()
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
+
+    # The count starts over: a new isolated failure raises nothing.
+    mock_client.async_get_readings.side_effect = IleoConnectionError(cause)
+    await coordinator.async_refresh()
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_removing_the_entry_forgets_the_outage(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, mock_client: AsyncMock
+) -> None:
+    await _setup(hass, mock_entry)
+    mock_client.async_get_readings.side_effect = IleoConnectionError("down")
+    for _ in range(OUTAGE_FAILURES):
+        await mock_entry.runtime_data.async_refresh()
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, outage_issue_id(CONTRACT))
+
+    await hass.config_entries.async_remove(mock_entry.entry_id)
+    assert issues.async_get_issue(DOMAIN, outage_issue_id(CONTRACT)) is None
 
 
 async def test_lost_contract_raises_a_repair_issue_until_it_is_back(

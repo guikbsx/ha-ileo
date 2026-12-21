@@ -53,16 +53,20 @@ type ClientFactory = Callable[..., IleoClient]
 
 
 @pytest.fixture
-async def make_client(
+async def session(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
-) -> AsyncGenerator[ClientFactory]:
+) -> AsyncGenerator[aiohttp.ClientSession]:
     session = aioclient_mock.create_session(hass.loop)
+    yield session
+    await session.close()
 
+
+@pytest.fixture
+def make_client(session: aiohttp.ClientSession) -> ClientFactory:
     def factory(contract: str | None = None) -> IleoClient:
         return IleoClient(session, EMAIL, PASSWORD, contract=contract)
 
-    yield factory
-    await session.close()
+    return factory
 
 
 @pytest.fixture
@@ -458,3 +462,40 @@ async def test_export_refused_after_signing_in_again(
     with pytest.raises(IleoResponseError):
         await client.async_fetch_export(START, END)
     assert len(_calls(aioclient_mock, "post")) == 3
+
+
+@pytest.mark.parametrize(
+    ("failure", "error"),
+    [
+        ({"status": 500}, IleoConnectionError),
+        ({"exc": TimeoutError()}, IleoConnectionError),
+        ({"status": 403}, IleoResponseError),
+    ],
+)
+async def test_failed_export_drops_the_session(
+    client: IleoClient,
+    session: aiohttp.ClientSession,
+    aioclient_mock: AiohttpClientMocker,
+    failure: dict,
+    error: type[Exception],
+) -> None:
+    """After a failure, the next export starts over with a clean sign-in.
+
+    A session the portal keeps failing on would otherwise be reused forever.
+    """
+    csv = {
+        "response": load_fixture_bytes("export_real_anonymized.csv"),
+        "headers": CSV,
+    }
+    _mock_login(aioclient_mock)
+    _mock_export_sequence(aioclient_mock, csv, failure, csv)
+
+    await client.async_fetch_export(START, END)
+    session.cookie_jar.update_cookies({"session": "stale"}, URL(BASE))
+    with pytest.raises(error):
+        await client.async_fetch_export(START, END)
+    assert len(_calls(aioclient_mock, "post")) == 1
+
+    assert len(await client.async_get_readings(START, END)) == 5
+    assert len(_calls(aioclient_mock, "post")) == 2
+    assert not session.cookie_jar.filter_cookies(URL(BASE))

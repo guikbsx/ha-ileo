@@ -20,6 +20,9 @@ Behaviour observed on the portal (November 2026):
   which returns a `text/csv` file (see `parser.py`);
 - expired session: the export returns an HTML page instead of the file.
 
+Any failure drops the session: the next call signs in again, without the old
+cookies, so a session the portal keeps failing on is never reused.
+
 Safeguards (see `IleoClient._request`):
 
 - credentials are only ever sent to `BASE_URL`, over HTTPS; a redirect to any
@@ -47,6 +50,7 @@ from .models import (
     IleoConnectionError,
     IleoContract,
     IleoContractError,
+    IleoError,
     IleoReading,
     IleoResponseError,
 )
@@ -219,6 +223,8 @@ class IleoClient:
         without proof, the sign-in is not considered successful.
         """
         self._logged_in = False
+        # Start from a new portal session, whatever became of the previous one.
+        self._session.cookie_jar.clear()
         resp = await self._request(
             "POST",
             URL(BASE_URL).join(URL(LOGIN_PATH)),
@@ -264,7 +270,17 @@ class IleoClient:
         return wanted
 
     async def async_fetch_export(self, start: date, end: date) -> bytes:
-        """Download the raw consumption export between `start` and `end`."""
+        """Download the raw consumption export between `start` and `end`.
+
+        Whatever the failure, the session is renewed on the next call.
+        """
+        try:
+            return await self._async_fetch_export(start, end)
+        except IleoError:
+            self._logged_in = False
+            raise
+
+    async def _async_fetch_export(self, start: date, end: date) -> bytes:
         url = (
             URL(BASE_URL)
             .join(URL(EXPORT_PATH))
@@ -290,8 +306,7 @@ class IleoClient:
 
         if resp.is_html:
             # The credentials were just accepted, so this is not a password
-            # problem; the session must be renewed on the next call though.
-            self._logged_in = False
+            # problem.
             raise IleoResponseError("The portal did not return an export file")
         return resp.body
 

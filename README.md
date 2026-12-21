@@ -270,6 +270,7 @@ détecteur de fuite : elle signale ce qui s'est passé avant-hier.
 | « Connexion Iléo expirée » | Le portail refuse le mot de passe enregistré : saisissez le nouveau quand Home Assistant le demande. |
 | « Impossible de joindre le portail Iléo » | Le site est injoignable. L'intégration réessaie seule : rien à faire. |
 | « Réponse inattendue du portail Iléo » | Site en maintenance, ou espace client modifié. Si cela dure plus d'un jour, ouvrez une issue avec le fichier de diagnostics. |
+| Alerte « Les relevés Iléo ne sont plus mis à jour » | Les récupérations échouent depuis au moins un jour. L'alerte, dans **Réparations**, donne la dernière erreur et la marche à suivre. Les jours manquants seront rattrapés. |
 | Alerte « Le contrat … n'est plus sur ce compte Iléo » | Rattachez le contrat au compte sur mel-ileo.fr, ou utilisez **Reconfigurer** pour indiquer le compte qui le porte. |
 | Capteurs à « Inconnu » juste après l'installation | Le compteur n'a pas encore de relevé publié. Patientez deux jours. |
 | La statistique n'apparaît pas dans le tableau de bord Énergie | Elle est créée au premier relevé importé. Cherchez « Iléo » dans la liste de la section Eau. |

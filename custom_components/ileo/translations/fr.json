@@ -110,6 +110,10 @@
     "contract_not_found": {
       "title": "Le contrat {contract} n'est plus sur ce compte Iléo",
       "description": "Le compte Iléo enregistré ne porte plus le contrat {contract} : ses relevés ne sont plus récupérés.\n\nRattachez le contrat à ce compte sur mel-ileo.fr, ou ouvrez le menu de l'intégration Iléo et choisissez **Reconfigurer** pour indiquer le compte qui le porte.\n\nCette alerte disparaît à la prochaine récupération réussie."
+    },
+    "portal_outage": {
+      "title": "Les relevés Iléo ne sont plus mis à jour (contrat {contract})",
+      "description": "Depuis au moins un jour, toutes les tentatives de récupération des relevés sur le portail Iléo échouent.\n\nDernière erreur : {error}\n\nVérifiez que mel-ileo.fr fonctionne dans un navigateur. Si c'est le cas, rechargez l'intégration Iléo. Si l'erreur persiste, ouvrez une issue sur GitHub avec le fichier de diagnostics.\n\nL'intégration continue d'essayer. Cette alerte disparaît à la prochaine récupération réussie, et les jours manquants sont alors rattrapés."
     }
   }
 }

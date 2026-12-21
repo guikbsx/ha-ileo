@@ -8,7 +8,7 @@ import logging
 import math
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -23,6 +23,7 @@ from .const import (
     CONF_PRICE_ENTITY,
     DOMAIN,
     HISTORY_DAYS,
+    OUTAGE_FAILURES,
     UPDATE_INTERVAL,
 )
 from .models import (
@@ -76,6 +77,11 @@ def contract_issue_id(contract: str) -> str:
     return f"contract_not_found_{contract}"
 
 
+def outage_issue_id(contract: str) -> str:
+    """Id of the repair issue raised when the updates keep failing."""
+    return f"portal_outage_{contract}"
+
+
 class IleoCoordinator(DataUpdateCoordinator[IleoData]):
     """Fetch the Iléo export every 12 hours and feed the statistics."""
 
@@ -93,6 +99,7 @@ class IleoCoordinator(DataUpdateCoordinator[IleoData]):
         )
         self.client = client
         self.contract: str = entry.data[CONF_CONTRACT]
+        self._failures = 0
 
     def price_per_m3(self) -> float | None:
         """Water price in €/m³: chosen entity, else fixed value, else none."""
@@ -108,6 +115,36 @@ class IleoCoordinator(DataUpdateCoordinator[IleoData]):
             return price
         return _valid_price(options.get(CONF_PRICE))
 
+    def _record_failure(self, err: IleoError) -> None:
+        """Log the exact cause of a failure, and alert when the outage lasts."""
+        self._failures += 1
+        # The error shown to the user is a general one: log the exact cause, once
+        # per outage. During the setup, Home Assistant retries often.
+        loaded = self.config_entry.state is ConfigEntryState.LOADED
+        _LOGGER.log(
+            logging.WARNING if loaded and self._failures == 1 else logging.DEBUG,
+            "Fetching the Iléo export failed: %s",
+            err,
+        )
+        if self._failures >= OUTAGE_FAILURES:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                outage_issue_id(self.contract),
+                is_fixable=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key="portal_outage",
+                translation_placeholders={
+                    "contract": self.contract,
+                    "error": str(err),
+                },
+            )
+
+    def _clear_outage(self) -> None:
+        """The portal answers again."""
+        self._failures = 0
+        ir.async_delete_issue(self.hass, DOMAIN, outage_issue_id(self.contract))
+
     async def _async_update_data(self) -> IleoData:
         today = dt_util.now().date()
         try:
@@ -115,10 +152,12 @@ class IleoCoordinator(DataUpdateCoordinator[IleoData]):
                 today - timedelta(days=HISTORY_DAYS), today
             )
         except IleoAuthError as err:
+            self._clear_outage()
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="auth_failed"
             ) from err
         except IleoContractError as err:
+            self._clear_outage()
             # The user can fix this one: say so in Repairs, not only in the log.
             ir.async_create_issue(
                 self.hass,
@@ -135,7 +174,7 @@ class IleoCoordinator(DataUpdateCoordinator[IleoData]):
                 translation_placeholders={"contract": self.contract},
             ) from err
         except IleoError as err:
-            _LOGGER.debug("Fetching the Iléo export failed: %s", err)
+            self._record_failure(err)
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key=(
@@ -145,6 +184,7 @@ class IleoCoordinator(DataUpdateCoordinator[IleoData]):
                 ),
             ) from err
 
+        self._clear_outage()
         ir.async_delete_issue(self.hass, DOMAIN, contract_issue_id(self.contract))
 
         # A day dated in the future would block the incremental import until then.

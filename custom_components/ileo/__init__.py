@@ -9,7 +9,12 @@ from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import IleoClient
 from .const import CONF_CONTRACT, DOMAIN
-from .coordinator import IleoConfigEntry, IleoCoordinator, contract_issue_id
+from .coordinator import (
+    IleoConfigEntry,
+    IleoCoordinator,
+    contract_issue_id,
+    outage_issue_id,
+)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR]
 
@@ -39,5 +44,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: IleoConfigEntry) -> boo
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: IleoConfigEntry) -> None:
-    """Clean up after a removed entry: its repair issue would have no owner."""
-    ir.async_delete_issue(hass, DOMAIN, contract_issue_id(entry.data[CONF_CONTRACT]))
+    """Clean up after a removed entry: its repair issues would have no owner."""
+    contract = entry.data[CONF_CONTRACT]
+    ir.async_delete_issue(hass, DOMAIN, contract_issue_id(contract))
+    ir.async_delete_issue(hass, DOMAIN, outage_issue_id(contract))

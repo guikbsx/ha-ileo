@@ -110,6 +110,10 @@
     "contract_not_found": {
       "title": "Contract {contract} is no longer on this Iléo account",
       "description": "The stored Iléo account no longer holds contract {contract}: its readings are not fetched any more.\n\nAttach the contract to this account on mel-ileo.fr, or open the menu of the Iléo integration and choose **Reconfigure** to give the account that holds it.\n\nThis alert goes away at the next successful fetch."
+    },
+    "portal_outage": {
+      "title": "Iléo readings are no longer updated (contract {contract})",
+      "description": "The last attempts to fetch the readings from the Iléo portal, over at least a day, all failed.\n\nLast error: {error}\n\nCheck that mel-ileo.fr works in a browser. If it does, reload the Iléo integration. If the error remains, open an issue on GitHub with the diagnostics file.\n\nThe integration keeps trying. This alert goes away at the next successful fetch, and the missing days are then recovered."
     }
   }
 }

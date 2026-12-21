@@ -174,6 +174,12 @@ coûts déjà enregistrés ne sont pas recalculés.
 Le prix ne crée pas de capteur, mais une statistique : elle n'apparaît donc pas dans la
 liste des entités.
 
+Si la source d'eau Iléo est déjà dans le tableau de bord, sans coût, l'écran du prix propose
+la case **« Afficher le coût dans le tableau de bord Énergie »** : laissez-la cochée et
+validez, c'est tout. Un coût que vous avez déjà choisi n'est jamais remplacé.
+
+Sinon, ajoutez le coût à la main :
+
 1. Ouvrez la configuration du tableau de bord Énergie et modifiez la source d'eau
    « Iléo … – consommation d'eau ».
 2. Pour le suivi des coûts, choisissez l'option de l'entité qui suit les **coûts totaux**.
@@ -391,6 +397,7 @@ propose alors ce numéro aux utilisateurs.
 | `api.py` | client du portail (connexion, contrats, export) — sans dépendance à Home Assistant |
 | `parser.py` | lecture de l'export CSV — sans dépendance à Home Assistant |
 | `models.py` | contrat, relevé journalier et exceptions du client |
+| `dashboard.py` | ajout du coût au tableau de bord Énergie, à la demande |
 | `statistics.py` | calcul des consommations journalières et import des statistiques |
 | `coordinator.py` | mise à jour toutes les 12 h |
 | `config_flow.py` | configuration, choix du contrat, ré-authentification, reconfiguration et options |

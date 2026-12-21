@@ -17,6 +17,8 @@ CONF_PRICE: Final = "price"
 """Fixed water price, in €/m³."""
 CONF_PRICE_ENTITY: Final = "price_entity"
 """Entity providing the water price in €/m³ (takes precedence over the fixed price)."""
+CONF_LINK_COST: Final = "link_cost"
+"""Box of the options form (never stored): add the cost to the Energy dashboard."""
 
 # Iléo data is about two days late: polling more often would be pointless.
 UPDATE_INTERVAL: Final = timedelta(hours=12)

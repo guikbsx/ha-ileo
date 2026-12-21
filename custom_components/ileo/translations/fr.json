@@ -62,7 +62,7 @@
     "step": {
       "init": {
         "title": "Prix de l'eau",
-        "description": "Facultatif : prix de l'eau utilisé pour créer une statistique de coût. Une entité est prioritaire sur le prix fixe.",
+        "description": "Facultatif : prix de l'eau, pour en suivre le coût. Une entité est prioritaire sur le prix fixe.\n\nLe prix ne crée pas de capteur mais une statistique, **{cost_statistic}**. Pour voir le coût dans le tableau de bord Énergie, modifiez sa source d'eau et choisissez l'option de l'entité qui suit les coûts totaux, puis cette statistique. Pour cette source, Home Assistant n'accepte pas un prix saisi dans le tableau de bord lui-même.",
         "data": {
           "price": "Prix fixe (€/m³)",
           "price_entity": "Entité de prix (€/m³)"

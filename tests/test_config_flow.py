@@ -224,6 +224,10 @@ async def test_options(hass: HomeAssistant, mock_entry: MockConfigEntry) -> None
     mock_entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(mock_entry.entry_id)
     assert result["type"] is FlowResultType.FORM
+    # The form names the statistic to choose in the Energy dashboard.
+    assert result["description_placeholders"] == {
+        "cost_statistic": f"Iléo {CONTRACT} water cost"
+    }
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_PRICE: 4.12, CONF_PRICE_ENTITY: "sensor.water_price"}

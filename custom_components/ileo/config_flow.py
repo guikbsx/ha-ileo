@@ -40,6 +40,7 @@ from .models import (
     IleoContractError,
     IleoError,
 )
+from .statistics import statistic_names
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -257,4 +258,10 @@ class IleoOptionsFlow(OptionsFlowWithReload):
             data_schema=self.add_suggested_values_to_schema(
                 OPTIONS_SCHEMA, self.config_entry.options
             ),
+            # The price creates no entity: name the statistic to look for.
+            description_placeholders={
+                "cost_statistic": statistic_names(
+                    self.config_entry.data[CONF_CONTRACT], self.hass.config.language
+                )[1]
+            },
         )

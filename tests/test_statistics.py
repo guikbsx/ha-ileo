@@ -180,6 +180,25 @@ async def test_import_cost(
 
 
 @pytest.mark.usefixtures("paris")
+async def test_first_price_covers_the_history_and_a_new_one_does_not(
+    recorder_mock: Recorder, hass: HomeAssistant, synthetic_readings
+) -> None:
+    """A price set after the first import still gives a cost to the past days."""
+    _, cost_id = statistic_ids(CONTRACT)
+    costs = [0.0, 0.98, 1.976, 2.896, 3.824]
+    for price in (None, 4.0, 8.0):
+        await async_import_statistics(
+            hass,
+            contract=CONTRACT,
+            readings=synthetic_readings,
+            price_per_m3=price,
+        )
+        rows = await _stats(hass, cost_id)
+        expected = [] if price is None else costs
+        assert [row["sum"] for row in rows] == pytest.approx(expected)
+
+
+@pytest.mark.usefixtures("paris")
 async def test_import_resumes_after_a_long_gap(
     recorder_mock: Recorder, hass: HomeAssistant
 ) -> None:

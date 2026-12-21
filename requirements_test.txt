@@ -1,3 +1,5 @@
+# The test plugin of Home Assistant patches functions that later versions dropped.
+habluetooth<8
 mypy
 pytest-homeassistant-custom-component
 ruff

@@ -163,8 +163,27 @@ statistique de coût :
 - ou une **entité** (`sensor`, `input_number`, `number`) dont l'état est le prix en €/m³.
 
 Si les deux sont renseignés, l'entité est prioritaire. Si elle est indisponible, le coût
-n'est pas importé à ce cycle et sera rattrapé au suivant. Le prix est appliqué au moment
-de l'import : il n'y a pas de recalcul rétroactif.
+n'est pas importé à ce cycle et sera rattrapé au suivant.
+
+Le premier prix saisi s'applique à tout l'historique fourni par le portail (180 jours au
+plus). Un changement de prix ne vaut ensuite que pour les jours importés après lui : les
+coûts déjà enregistrés ne sont pas recalculés.
+
+**Afficher le coût dans le tableau de bord Énergie**
+
+Le prix ne crée pas de capteur, mais une statistique : elle n'apparaît donc pas dans la
+liste des entités.
+
+1. Ouvrez la configuration du tableau de bord Énergie et modifiez la source d'eau
+   « Iléo … – consommation d'eau ».
+2. Pour le suivi des coûts, choisissez l'option de l'entité qui suit les **coûts totaux**.
+   Home Assistant parle d'« entité », mais cette option accepte aussi les statistiques.
+3. Sélectionnez la statistique **« Iléo … – coût de l'eau »** et enregistrez.
+
+> [!NOTE]
+> La saisie d'un prix directement dans le tableau de bord est grisée : Home Assistant ne
+> sait pas appliquer un prix à une statistique externe. C'est pour cela que le prix se
+> règle dans les options de l'intégration.
 
 ## Statistiques
 
@@ -253,8 +272,8 @@ détecteur de fuite : elle signale ce qui s'est passé avant-hier.
 - **Une valeur par jour, deux jours après.** Pas de consommation heure par heure ni de
   débit instantané : dans le tableau de bord Énergie, la vue « jour » montre une seule
   barre, à minuit.
-- **Le prix n'est pas rétroactif.** Il s'applique aux jours importés après son réglage.
-  L'abonnement annuel n'est pas compté.
+- **Un changement de prix n'est pas rétroactif.** Les coûts déjà enregistrés gardent
+  l'ancien prix. L'abonnement annuel n'est pas compté.
 - **L'écoulement permanent** (l'indicateur de fuite du portail) n'est pas repris.
 - **Plusieurs contrats sur un compte** : le choix du contrat est écrit mais n'a pas pu
   être essayé sur un vrai compte. Tant que le portail ne confirme pas le bon contrat,
@@ -274,7 +293,8 @@ détecteur de fuite : elle signale ce qui s'est passé avant-hier.
 | Alerte « Le contrat … n'est plus sur ce compte Iléo » | Rattachez le contrat au compte sur mel-ileo.fr, ou utilisez **Reconfigurer** pour indiquer le compte qui le porte. |
 | Capteurs à « Inconnu » juste après l'installation | Le compteur n'a pas encore de relevé publié. Patientez deux jours. |
 | La statistique n'apparaît pas dans le tableau de bord Énergie | Elle est créée au premier relevé importé. Cherchez « Iléo » dans la liste de la section Eau. |
-| Pas de coût | Indiquez un prix de l'eau dans les options de l'intégration. |
+| Pas de coût | Indiquez un prix de l'eau dans les options de l'intégration, puis [ajoutez la statistique de coût au tableau de bord](#prix-de-leau-facultatif). |
+| Aucun capteur de coût, ou prix grisé dans le tableau de bord Énergie | C'est normal : le coût est une statistique, [à choisir dans la source d'eau](#prix-de-leau-facultatif). |
 
 Pour un rapport de bug, joignez le **fichier de diagnostics** (menu ⋮ de l'intégration →
 « Télécharger les diagnostics ») : il ne contient aucune donnée personnelle. Vous pouvez

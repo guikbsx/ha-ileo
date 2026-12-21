@@ -62,7 +62,7 @@
     "step": {
       "init": {
         "title": "Water price",
-        "description": "Optional: water price used to build a cost statistic. An entity takes precedence over the fixed price.",
+        "description": "Optional: price of water, used to follow its cost. An entity takes precedence over the fixed price.\n\nThe price does not create a sensor but a statistic, **{cost_statistic}**. To see the cost in the Energy dashboard, edit its water source and choose \"Use an entity tracking the total costs\", then this statistic. Home Assistant does not accept a price typed in the dashboard itself for this source.",
         "data": {
           "price": "Fixed price (€/m³)",
           "price_entity": "Price entity (€/m³)"

@@ -234,6 +234,8 @@ Le choix des statistiques externes et de la somme en cumul d'écarts est expliqu
 
 - L'intégration interroge le portail **toutes les 12 heures**, et une première fois dès sa
   mise en place. Elle ne reçoit rien en direct : c'est toujours elle qui va chercher.
+- Si le portail ne répond pas, elle réessaie au bout de **15 minutes, 1 heure, puis
+  3 heures**, avant de reprendre le rythme de 12 heures.
 - Iléo publie les relevés **environ deux jours après** la consommation, et **une seule
   valeur par jour**. Aucun réglage ne permet d'aller plus vite : c'est le rythme du portail.
 - À chaque passage, elle demande les 180 derniers jours et n'ajoute que les jours nouveaux.
@@ -399,7 +401,7 @@ propose alors ce numéro aux utilisateurs.
 | `models.py` | contrat, relevé journalier et exceptions du client |
 | `dashboard.py` | ajout du coût au tableau de bord Énergie, à la demande |
 | `statistics.py` | calcul des consommations journalières et import des statistiques |
-| `coordinator.py` | mise à jour toutes les 12 h |
+| `coordinator.py` | mise à jour toutes les 12 h, essais rapprochés après un échec |
 | `config_flow.py` | configuration, choix du contrat, ré-authentification, reconfiguration et options |
 | `entity.py` | entité de base (appareil « Compteur d'eau ») |
 | `sensor.py` | capteurs |

@@ -236,6 +236,50 @@ async def test_network_errors(
         await client.async_login()
 
 
+def _mock_dashboard_sequence(
+    aioclient_mock: AiohttpClientMocker, *statuses: int
+) -> None:
+    """Accepted sign-ins, with the successive statuses of the dashboard."""
+    remaining = list(statuses)
+
+    async def next_response(method, url, data) -> AiohttpClientMockResponse:
+        return AiohttpClientMockResponse(
+            method,
+            url,
+            status=remaining.pop(0),
+            text=load_fixture("dashboard_page.html"),
+            headers=HTML,
+        )
+
+    aioclient_mock.post(LOGIN_URL, **_redirect("espaceperso/tableau-de-bord.aspx"))
+    aioclient_mock.get(DASHBOARD_URL, side_effect=next_response)
+
+
+async def test_dashboard_timeout_signs_in_again_at_once(
+    client: IleoClient, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """The first visit times out, the next one works."""
+    _mock_dashboard_sequence(aioclient_mock, 504, 200)
+
+    assert await client.async_login() == [IleoContract(CONTRACT, "Maison & jardin")]
+    assert len(_calls(aioclient_mock, "post")) == 2
+
+
+@pytest.mark.parametrize(("statuses", "sign_ins"), [((504, 504), 2), ((503,), 1)])
+async def test_dashboard_failure_names_the_page(
+    client: IleoClient,
+    aioclient_mock: AiohttpClientMocker,
+    statuses: tuple[int, ...],
+    sign_ins: int,
+) -> None:
+    """A single retry, only after a timeout; the error tells what failed."""
+    _mock_dashboard_sequence(aioclient_mock, *statuses)
+
+    with pytest.raises(IleoConnectionError, match=r"/tableau-de-bord\.aspx"):
+        await client.async_login()
+    assert len(_calls(aioclient_mock, "post")) == sign_ins
+
+
 # --- Safeguards ---------------------------------------------------------------
 
 

@@ -12,6 +12,9 @@ Behaviour observed on the portal (November 2026):
 - sign-in: POST `email`, `password` and `valider` to `/connexion.aspx`; on
   success the portal redirects to the customer area (`/espaceperso/…`),
   otherwise it shows the sign-in form again;
+- slow dashboard: the first visit in a while may end in HTTP 504 after 30 s,
+  whereas a new sign-in right after it answers in about a second (seen in
+  December 2026). Waiting does not help: the second one must follow at once;
 - contracts: the customer area shows a `<select name="switchAbt">` whose option
   values are the contract numbers; the selected one is the contract the other
   pages (and the export) are about;
@@ -39,6 +42,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from html.parser import HTMLParser
+from http import HTTPStatus
 import logging
 import re
 
@@ -51,6 +55,7 @@ from .models import (
     IleoContract,
     IleoContractError,
     IleoError,
+    IleoGatewayTimeoutError,
     IleoReading,
     IleoResponseError,
 )
@@ -221,7 +226,18 @@ class IleoClient:
         (a maintenance page, for instance) or if the expected contract cannot
         be selected (`IleoContractError` when the account does not have it):
         without proof, the sign-in is not considered successful.
+
+        When the portal times out, a second sign-in follows at once: it usually
+        succeeds (see the module documentation).
         """
+        try:
+            return await self._async_login()
+        except IleoGatewayTimeoutError as err:
+            _LOGGER.debug("%s, signing in again", err)
+            return await self._async_login()
+
+    async def _async_login(self) -> list[IleoContract]:
+        """Sign in once."""
         self._logged_in = False
         # Start from a new portal session, whatever became of the previous one.
         self._session.cookie_jar.clear()
@@ -345,13 +361,21 @@ class IleoClient:
                         body = await _read_capped(resp)
             except (aiohttp.ClientError, TimeoutError) as err:
                 raise IleoConnectionError(
-                    f"Iléo portal unreachable ({type(err).__name__})"
+                    f"Iléo portal unreachable ({type(err).__name__}, {url.path})"
                 ) from err
 
+            if status == HTTPStatus.GATEWAY_TIMEOUT:
+                raise IleoGatewayTimeoutError(
+                    f"Iléo server error (HTTP {status}, {url.path})"
+                )
             if status >= 500:
-                raise IleoConnectionError(f"Iléo server error (HTTP {status})")
+                raise IleoConnectionError(
+                    f"Iléo server error (HTTP {status}, {url.path})"
+                )
             if status >= 400:
-                raise IleoResponseError(f"Unexpected response (HTTP {status})")
+                raise IleoResponseError(
+                    f"Unexpected response (HTTP {status}, {url.path})"
+                )
             if location is None:
                 return _Response(url, content_type, body)
 

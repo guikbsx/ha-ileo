@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 import json
 from unittest.mock import AsyncMock
 
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import get_last_statistics
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
@@ -17,7 +19,10 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.icon import async_get_icons
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
@@ -27,7 +32,9 @@ from custom_components.ileo.const import (
     CONF_PRICE,
     CONF_PRICE_ENTITY,
     DOMAIN,
-    OUTAGE_FAILURES,
+    OUTAGE_DELAY,
+    RETRY_DELAYS,
+    UPDATE_INTERVAL,
 )
 from custom_components.ileo.coordinator import contract_issue_id, outage_issue_id
 from custom_components.ileo.diagnostics import async_get_config_entry_diagnostics
@@ -272,6 +279,7 @@ async def test_lasting_outage_raises_a_repair_issue_until_it_is_over(
     mock_entry: MockConfigEntry,
     mock_client: AsyncMock,
     caplog: pytest.LogCaptureFixture,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     """The cause is logged once, then Repairs says so if the outage lasts."""
     await _setup(hass, mock_entry)
@@ -281,10 +289,14 @@ async def test_lasting_outage_raises_a_repair_issue_until_it_is_over(
     cause = "Iléo server error (HTTP 500)"
 
     mock_client.async_get_readings.side_effect = IleoConnectionError(cause)
-    for _ in range(OUTAGE_FAILURES - 1):
+    # However many attempts, less than a day of outage raises nothing.
+    for _ in range(5):
         await coordinator.async_refresh()
+    freezer.tick(OUTAGE_DELAY - timedelta(minutes=1))
+    await coordinator.async_refresh()
     assert issues.async_get_issue(DOMAIN, issue_id) is None
 
+    freezer.tick(timedelta(minutes=1))
     await coordinator.async_refresh()
     issue = issues.async_get_issue(DOMAIN, issue_id)
     assert issue is not None
@@ -306,13 +318,52 @@ async def test_lasting_outage_raises_a_repair_issue_until_it_is_over(
     assert issues.async_get_issue(DOMAIN, issue_id) is None
 
 
+async def test_failed_update_is_retried_sooner(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    mock_client: AsyncMock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Closer attempts after a failure, then the usual interval again."""
+    await _setup(hass, mock_entry)
+    fetch = mock_client.async_get_readings
+
+    async def attempts_after(delay: timedelta) -> int:
+        """Check nothing happens just before `delay`, then count the attempts."""
+        fetch.reset_mock()
+        freezer.tick(delay - timedelta(seconds=30))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert fetch.call_count == 0
+        freezer.tick(timedelta(seconds=32))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        return fetch.call_count
+
+    fetch.side_effect = IleoConnectionError("down")
+    # The regular update fails, then every retry, then a regular one again.
+    for delay in (UPDATE_INTERVAL, *RETRY_DELAYS, UPDATE_INTERVAL):
+        assert await attempts_after(delay) == 1
+
+    # Once the portal is back, the next failure starts from the shortest delay.
+    fetch.side_effect = None
+    assert await attempts_after(UPDATE_INTERVAL) == 1
+    fetch.side_effect = IleoConnectionError("down")
+    assert await attempts_after(UPDATE_INTERVAL) == 1
+    assert await attempts_after(RETRY_DELAYS[0]) == 1
+
+
 async def test_removing_the_entry_forgets_the_outage(
-    hass: HomeAssistant, mock_entry: MockConfigEntry, mock_client: AsyncMock
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    mock_client: AsyncMock,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     await _setup(hass, mock_entry)
     mock_client.async_get_readings.side_effect = IleoConnectionError("down")
-    for _ in range(OUTAGE_FAILURES):
-        await mock_entry.runtime_data.async_refresh()
+    await mock_entry.runtime_data.async_refresh()
+    freezer.tick(OUTAGE_DELAY)
+    await mock_entry.runtime_data.async_refresh()
     issues = ir.async_get(hass)
     assert issues.async_get_issue(DOMAIN, outage_issue_id(CONTRACT))
 

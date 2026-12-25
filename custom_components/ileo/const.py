@@ -22,8 +22,15 @@ CONF_LINK_COST: Final = "link_cost"
 
 # Iléo data is about two days late: polling more often would be pointless.
 UPDATE_INTERVAL: Final = timedelta(hours=12)
-# Failed updates in a row before an alert in Repairs: a day of outage, so that a
-# short maintenance of the portal goes unnoticed.
-OUTAGE_FAILURES: Final = 3
+# Delays before the next attempts after a failure: the portal is often slow for a
+# short while only. Once they are used up, back to `UPDATE_INTERVAL`.
+RETRY_DELAYS: Final = (
+    timedelta(minutes=15),
+    timedelta(hours=1),
+    timedelta(hours=3),
+)
+# Duration of an outage before an alert in Repairs, so that a short maintenance of
+# the portal goes unnoticed.
+OUTAGE_DELAY: Final = timedelta(days=1)
 # Depth of the export requested from the portal (it offers about 6 months).
 HISTORY_DAYS: Final = 180

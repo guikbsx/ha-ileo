@@ -37,6 +37,10 @@ class IleoConnectionError(IleoError):
     """The Iléo portal is unreachable or answered with a server error."""
 
 
+class IleoGatewayTimeoutError(IleoConnectionError):
+    """The portal gave up on a page that took too long (HTTP 504)."""
+
+
 class IleoAuthError(IleoError):
     """The Iléo portal rejected the credentials."""
 

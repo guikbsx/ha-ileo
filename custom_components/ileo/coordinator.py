@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 import math
 from typing import Any
@@ -23,7 +23,8 @@ from .const import (
     CONF_PRICE_ENTITY,
     DOMAIN,
     HISTORY_DAYS,
-    OUTAGE_FAILURES,
+    OUTAGE_DELAY,
+    RETRY_DELAYS,
     UPDATE_INTERVAL,
 )
 from .models import (
@@ -83,7 +84,10 @@ def outage_issue_id(contract: str) -> str:
 
 
 class IleoCoordinator(DataUpdateCoordinator[IleoData]):
-    """Fetch the Iléo export every 12 hours and feed the statistics."""
+    """Fetch the Iléo export every 12 hours and feed the statistics.
+
+    After a failure, the next attempts come sooner (see `RETRY_DELAYS`).
+    """
 
     config_entry: IleoConfigEntry
 
@@ -100,6 +104,7 @@ class IleoCoordinator(DataUpdateCoordinator[IleoData]):
         self.client = client
         self.contract: str = entry.data[CONF_CONTRACT]
         self._failures = 0
+        self._failing_since: datetime | None = None
 
     def price_per_m3(self) -> float | None:
         """Water price in €/m³: chosen entity, else fixed value, else none."""
@@ -118,6 +123,9 @@ class IleoCoordinator(DataUpdateCoordinator[IleoData]):
     def _record_failure(self, err: IleoError) -> None:
         """Log the exact cause of a failure, and alert when the outage lasts."""
         self._failures += 1
+        now = dt_util.utcnow()
+        if self._failing_since is None:
+            self._failing_since = now
         # The error shown to the user is a general one: log the exact cause, once
         # per outage. During the setup, Home Assistant retries often.
         loaded = self.config_entry.state is ConfigEntryState.LOADED
@@ -126,7 +134,7 @@ class IleoCoordinator(DataUpdateCoordinator[IleoData]):
             "Fetching the Iléo export failed: %s",
             err,
         )
-        if self._failures >= OUTAGE_FAILURES:
+        if now - self._failing_since >= OUTAGE_DELAY:
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,
@@ -140,9 +148,16 @@ class IleoCoordinator(DataUpdateCoordinator[IleoData]):
                 },
             )
 
+    def _next_retry(self) -> float | None:
+        """Seconds before the next attempt, or None for the usual interval."""
+        if self._failures > len(RETRY_DELAYS):
+            return None
+        return RETRY_DELAYS[self._failures - 1].total_seconds()
+
     def _clear_outage(self) -> None:
         """The portal answers again."""
         self._failures = 0
+        self._failing_since = None
         ir.async_delete_issue(self.hass, DOMAIN, outage_issue_id(self.contract))
 
     async def _async_update_data(self) -> IleoData:
@@ -182,6 +197,7 @@ class IleoCoordinator(DataUpdateCoordinator[IleoData]):
                     if isinstance(err, IleoConnectionError)
                     else "unexpected_response"
                 ),
+                retry_after=self._next_retry(),
             ) from err
 
         self._clear_outage()

@@ -1,6 +1,6 @@
 [project]
 name = "ha-ileo"
-version = "0.3.0"
+version = "0.3.1"
 description = "Intégration Home Assistant pour la consommation d'eau Iléo (Métropole Européenne de Lille)"
 readme = "README.md"
 license = "MIT"
